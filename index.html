@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SYMBIOTIC TETRIS</title>
+    <style>
+        body {
+            background-color: #000000;
+            color: #39FF14; /* Neon Green */
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start; /* Align to top */
+            height: 100vh;
+            margin: 0;
+            padding-top: 20px;
+        }
+
+        #main-container {
+            display: flex;
+            gap: 30px;
+            align-items: flex-start;
+            border: 3px solid #39FF14;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 0 25px #39FF14;
+        }
+
+        h1 {
+            font-size: 2.5em;
+            margin: 0 0 10px 0;
+            text-shadow: 0 0 10px #39FF14;
+        }
+
+        canvas#tetris {
+            background-color: #0a0a0a;
+            border: 2px solid #39FF14;
+        }
+        
+        #side-panel {
+            width: 180px;
+            text-align: left;
+        }
+
+        .info-box {
+            border: 1px solid #39FF14;
+            padding: 10px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+
+        .info-box h3 {
+            margin: 0 0 10px 0;
+            text-align: center;
+            text-decoration: underline;
+        }
+
+        .info-box p {
+            font-size: 1.2em;
+            margin: 5px 0;
+        }
+        
+        #next-piece-canvas {
+            background-color: #0a0a0a;
+            display: block;
+            margin: 0 auto;
+        }
+
+        #leaderboard ol {
+            padding-left: 20px;
+            margin: 0;
+        }
+
+        #leaderboard li {
+            margin-bottom: 5px;
+        }
+
+    </style>
+</head>
+<body>
+    <div id="main-container">
+        <div id="game-core">
+            <h1>SYMBIOTIC TETRIS</h1>
+            <canvas id="tetris" width="240" height="480"></canvas>
+        </div>
+
+        <div id="side-panel">
+            <div class="info-box">
+                <h3>STATS</h3>
+                <p>Score: <span id="score">0</span></p>
+                <p>Speed: <span id="speed">1</span></p>
+            </div>
+            <div class="info-box">
+                <h3>NEXT PIECE</h3>
+                <canvas id="next-piece-canvas" width="96" height="96"></canvas>
+            </div>
+            <div class="info-box" id="leaderboard">
+                <h3>LEADERBOARD</h3>
+                <ol id="high-scores"></ol>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- GAME SETUP ---
+        const canvas = document.getElementById('tetris');
+        const context = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const speedElement = document.getElementById('speed');
+        
+        // Next Piece Canvas
+        const nextCanvas = document.getElementById('next-piece-canvas');
+        const nextContext = nextCanvas.getContext('2d');
+
+        const ROW = 20;
+        const COL = 10;
+        const SQ = canvas.width / COL;
+        const VACANT = '#0a0a0a';
+
+        // --- PIECE DEFINITIONS (Same as before) ---
+        const Z = [[[1, 1, 0], [0, 1, 1], [0, 0, 0]], [[0, 0, 1], [0, 1, 1], [0, 1, 0]]];
+        const S = [[[0, 1, 1], [1, 1, 0], [0, 0, 0]], [[0, 1, 0], [0, 1, 1], [0, 0, 1]]];
+        const T = [[[0, 1, 0], [1, 1, 1], [0, 0, 0]], [[0, 1, 0], [0, 1, 1], [0, 1, 0]], [[0, 0, 0], [1, 1, 1], [0, 1, 0]], [[0, 1, 0], [1, 1, 0], [0, 1, 0]]];
+        const O = [[[1, 1], [1, 1]]];
+        const L = [[[0, 0, 1], [1, 1, 1], [0, 0, 0]], [[0, 1, 0], [0, 1, 0], [0, 1, 1]], [[0, 0, 0], [1, 1, 1], [1, 0, 0]], [[1, 1, 0], [0, 1, 0], [0, 1, 0]]];
+        const I = [[[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]], [[0, 1, 0, 0], [0, 1, 0, 0], [0, 1, 0, 0], [0, 1, 0, 0]]];
+        const J = [[[1, 0, 0], [1, 1, 1], [0, 0, 0]], [[0, 1, 1], [0, 1, 0], [0, 1, 0]], [[0, 0, 0], [1, 1, 1], [0, 0, 1]], [[0, 1, 0], [0, 1, 0], [1, 1, 0]]];
+        const PIECES = [[Z, "#39FF14"], [S, "#39FF14"], [T, "#39FF14"], [O, "#39FF14"], [L, "#39FF14"], [I, "#39FF14"], [J, "#39FF14"]];
+
+        let board = Array.from({ length: ROW }, () => Array(COL).fill(VACANT));
+
+        // --- DRAWING FUNCTIONS ---
+        function drawSquare(ctx, x, y, color, sqSize) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x * sqSize, y * sqSize, sqSize, sqSize);
+            if (color !== VACANT) {
+                ctx.strokeStyle = '#000';
+                ctx.strokeRect(x * sqSize, y * sqSize, sqSize, sqSize);
+            }
+        }
+
+        function drawBoard() {
+            for (let r = 0; r < ROW; r++) {
+                for (let c = 0; c < COL; c++) {
+                    drawSquare(context, c, r, board[r][c], SQ);
+                }
+            }
+        }
+
+        // --- PIECE OBJECT ---
+        function Piece(tetromino, color) {
+            this.tetromino = tetromino;
+            this.color = color;
+            this.tetrominoN = 0;
+            this.activeTetromino = this.tetromino[this.tetrominoN];
+            this.x = 3;
+            this.y = -2;
+        }
+
+        Piece.prototype.fill = function(color) {
+            for (let r = 0; r < this.activeTetromino.length; r++) {
+                for (let c = 0; c < this.activeTetromino.length; c++) {
+                    if (this.activeTetromino[r][c]) {
+                        drawSquare(context, this.x + c, this.y + r, color, SQ);
+                    }
+                }
+            }
+        };
+
+        Piece.prototype.draw = function() { this.fill(this.color); };
+        Piece.prototype.unDraw = function() { this.fill(VACANT); };
+
+        Piece.prototype.collision = function(x, y, piece) {
+            for (let r = 0; r < piece.length; r++) {
+                for (let c = 0; c < piece.length; c++) {
+                    if (!piece[r][c]) continue;
+                    let newX = this.x + c + x;
+                    let newY = this.y + r + y;
+                    if (newX < 0 || newX >= COL || newY >= ROW) return true;
+                    if (newY < 0) continue;
+                    if (board[newY][newX] !== VACANT) return true;
+                }
+            }
+            return false;
+        };
+        
+        Piece.prototype.moveDown = function() {
+            if (!this.collision(0, 1, this.activeTetromino)) {
+                this.unDraw();
+                this.y++;
+                this.draw();
+            } else {
+                this.lock();
+                p = nextPiece;
+                nextPiece = randomPiece();
+                drawNextPiece();
+            }
+        };
+        
+        Piece.prototype.moveRight = function() { if (!this.collision(1, 0, this.activeTetromino)) { this.unDraw(); this.x++; this.draw(); } };
+        Piece.prototype.moveLeft = function() { if (!this.collision(-1, 0, this.activeTetromino)) { this.unDraw(); this.x--; this.draw(); } };
+        Piece.prototype.rotate = function() {
+            let nextPattern = this.tetromino[(this.tetrominoN + 1) % this.tetromino.length];
+            let kick = this.collision(0, 0, nextPattern) ? (this.x > COL / 2 ? -1 : 1) : 0;
+            if (!this.collision(kick, 0, nextPattern)) {
+                this.unDraw(); this.x += kick;
+                this.tetrominoN = (this.tetrominoN + 1) % this.tetromino.length;
+                this.activeTetromino = this.tetromino[this.tetrominoN];
+                this.draw();
+            }
+        };
+
+        // --- NEW: NEXT PIECE & LEADERBOARD ---
+        function drawNextPiece() {
+            nextContext.fillStyle = VACANT;
+            nextContext.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+            const piece = nextPiece.activeTetromino;
+            const pieceSize = piece.length * SQ;
+            const xOffset = (nextCanvas.width - pieceSize) / 2;
+            const yOffset = (nextCanvas.height - pieceSize) / 2;
+            for (let r = 0; r < piece.length; r++) {
+                for (let c = 0; c < piece.length; c++) {
+                    if (piece[r][c]) {
+                        drawSquare(nextContext, c, r, nextPiece.color, SQ);
+                    }
+                }
+            }
+        }
+
+        const LEADERBOARD_KEY = 'symbioticTetrisLeaderboard';
+        function updateLeaderboard() {
+            const highScores = JSON.parse(localStorage.getItem(LEADERBOARD_KEY)) || [];
+            const highScoresList = document.getElementById('high-scores');
+            highScoresList.innerHTML = '';
+            highScores.slice(0, 5).forEach(score => {
+                const li = document.createElement('li');
+                li.textContent = `${score.name}: ${score.score}`;
+                highScoresList.appendChild(li);
+            });
+        }
+        
+        function checkLeaderboard(score) {
+            const highScores = JSON.parse(localStorage.getItem(LEADERBOARD_KEY)) || [];
+            const lowestScore = highScores.length < 5 ? 0 : highScores[4].score;
+            if (score > lowestScore) {
+                const name = prompt("High Score! Enter your initials (3 chars):", "AAA");
+                if (name) {
+                    const newScore = { score, name: name.substring(0, 3).toUpperCase() };
+                    highScores.push(newScore);
+                    highScores.sort((a, b) => b.score - a.score);
+                    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(highScores.slice(0, 5)));
+                    updateLeaderboard();
+                }
+            }
+        }
+
+        // --- GAME LOGIC ---
+        let score = 0;
+        let speedLevel = 1;
+        let dropInterval = 1000; // ms
+
+        Piece.prototype.lock = function() {
+            for (let r = 0; r < this.activeTetromino.length; r++) {
+                for (let c = 0; c < this.activeTetromino.length; c++) {
+                    if (!this.activeTetromino[r][c]) continue;
+                    if (this.y + r < 0) {
+                        gameOver = true;
+                        alert("Game Over! Final score: " + score);
+                        checkLeaderboard(score);
+                        return;
+                    }
+                    board[this.y + r][this.x + c] = this.color;
+                }
+            }
+            let rowsCleared = 0;
+            for (let r = 0; r < ROW; r++) {
+                if (board[r].every(cell => cell !== VACANT)) {
+                    rowsCleared++;
+                    board.splice(r, 1);
+                    board.unshift(Array(COL).fill(VACANT));
+                }
+            }
+            if (rowsCleared > 0) {
+                score += 10 * Math.pow(2, rowsCleared - 1) * speedLevel;
+                scoreElement.innerHTML = score;
+            }
+            drawBoard();
+        };
+
+        function randomPiece() {
+            let r = Math.floor(Math.random() * PIECES.length);
+            return new Piece(PIECES[r][0], PIECES[r][1]);
+        }
+
+        let p = randomPiece();
+        let nextPiece = randomPiece();
+
+        // --- CONTROLS ---
+        document.addEventListener('keydown', (event) => {
+            if (gameOver) return;
+            if (event.keyCode === 37) p.moveLeft();
+            else if (event.keyCode === 38) p.rotate();
+            else if (event.keyCode === 39) p.moveRight();
+            else if (event.keyCode === 40) p.moveDown();
+            else if (event.keyCode === 32) {
+                while (!p.collision(0, 1, p.activeTetromino)) {
+                    p.unDraw(); p.y++; p.draw();
+                }
+                p.lock();
+                p = nextPiece;
+                nextPiece = randomPiece();
+                drawNextPiece();
+            }
+        });
+
+        // --- GAME LOOP ---
+        let dropStart = Date.now();
+        let speedIncreaseTimer = Date.now();
+        let gameOver = false;
+
+        function drop() {
+            let now = Date.now();
+            let delta = now - dropStart;
+            if (delta > dropInterval) {
+                p.moveDown();
+                dropStart = Date.now();
+            }
+            // Increase speed every 20 seconds
+            if (now - speedIncreaseTimer > 20000) {
+                if (dropInterval > 100) { // Set a max speed
+                    dropInterval -= 75;
+                    speedLevel++;
+                    speedElement.innerHTML = speedLevel;
+                }
+                speedIncreaseTimer = now;
+            }
+
+            if (!gameOver) {
+                requestAnimationFrame(drop);
+            }
+        }
+
+        // --- START GAME ---
+        drawBoard();
+        drawNextPiece();
+        updateLeaderboard();
+        drop();
+    </script>
+</body>
+</html>
